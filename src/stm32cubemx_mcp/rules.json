@@ -1,0 +1,18 @@
+[
+ {
+  "do": "late",
+  "ip": "ADC",
+  "key": "DMA Continuous Requests",
+  "family": "STM32F4",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "do": "late",
+  "ip": "USART",
+  "key": "Baud Rate",
+  "family": "STM32U5",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ }
+]

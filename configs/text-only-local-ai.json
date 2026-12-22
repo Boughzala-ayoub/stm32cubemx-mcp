@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "stm32cubemx": {
+      "command": "C:\\path\\to\\stm32cubemx-mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "stm32cubemx_mcp.cli",
+        "--text-only"
+      ],
+      "env": {
+        "STM32MX_VISION_MODE": "off",
+        "STM32MX_JAB_ENABLED": "true",
+        "STM32MX_OCR_ENABLED": "true"
+      }
+    }
+  }
+}

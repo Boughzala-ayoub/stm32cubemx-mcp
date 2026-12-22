@@ -1,0 +1,173 @@
+[
+ {
+  "when": "LPUART\\d*: Baud Rate.*(pink|wrong)|pink.*LPUART|not configured or wrong parameter values.*LPUART",
+  "family": "STM32U5",
+  "trap": "An LPUART cannot divide a fast clock down to a low baud rate (9600 at 48 MHz). CubeMX saves it anyway and only paints it pink; code generation then warns",
+  "fix": "add ClockPrescaler=2 or higher to the LPUART line (the clock divided by the baud rate must stay under 4096)",
+  "evidence": "P5: pink at 1, clean at 2, generated code correct",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "automatic clock issues solver",
+  "family": "STM32(F4|U5)",
+  "trap": "The clock solver that CubeMX offers is free to change your sources and dividers: on U5 it moved MSIS from 4 to 48 MHz and AHB to /2",
+  "fix": "answer No, set the sources and frequencies yourself (plan line: clock ...), then check",
+  "evidence": "P3, P5",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "Clock Wizard|no solution found|HCLK is .* instead",
+  "family": "STM32(F4|G4)",
+  "trap": "After Cancel in the Clock Wizard the HCLK box keeps showing the number you typed although nothing changed",
+  "fix": "read SYSCLK and the AHB prescaler instead; set the input frequency, PLL source and system source before HCLK and the wizard does not come up on F4 and G4",
+  "evidence": "P1, P2, P3",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "HCLK",
+  "family": "STM32H7",
+  "trap": "Typing HCLK on H7 starts a search of more than a minute, and it moved AHB from /2 to /1 (200/200 MHz instead of 400/200)",
+  "fix": "use a plan line such as: clock hse=25; pll=HSE; sysclk=400; hclk=200 (it sets the PLL1 dividers directly, 4 s)",
+  "evidence": "P4",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "APB|clock tree still has a value out of range|Resolve Clock Issues",
+  "family": "STM32H7",
+  "trap": "With PLL dividers entered by hand the APB buses stay at HCLK: 200 MHz on H743, limit 120. The boxes turn red but the project is saved without a word",
+  "fix": "the plan's clock line sets the APB prescalers itself; by hand choose /2 for D1PPRE, D2PPRE1, D2PPRE2 and D3PPRE",
+  "evidence": "P4",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "priority",
+  "family": "STM32F4",
+  "trap": "On a peripheral's own NVIC tab the interrupt priority cannot be edited",
+  "fix": "use the NVIC page, or a plan line: irq USART2 global interrupt; priority=5",
+  "evidence": "P1, P3",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "does not have|refused .*(pin|mode)|landed|PC0|remap",
+  "family": "",
+  "trap": "Switching a mode on first lets CubeMX choose the pins: TIM1_CH1 on G431 went to PC0 instead of PA8",
+  "fix": "give the pins their function first; CubeMX keeps a pin that already carries the signal. A plan does this by itself when it has pin lines",
+  "evidence": "P2",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "greyed out|Runtime context|M33S|M33NS|secure",
+  "family": "STM32U5",
+  "trap": "In a TrustZone project everything on a page is greyed out until the page has a context. Pins have their own context, and there are two interrupt pages, NVIC_S and NVIC_NS (Enter in the search box does not open them, a click on the entry does)",
+  "fix": "add context=secure or context=non-secure to the peripheral, pin and irq lines",
+  "evidence": "P6: 30 of 30 values, code correct",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "Power Regulator|SMPS|PWR has no setting",
+  "family": "STM32U5",
+  "trap": "The SMPS/LDO choice does not exist until 'Power saving mode' in the folded group 'Low Power' is ticked; it then sits on a tab called Power Saving",
+  "fix": "plan line: PWR: Power Regulator=SMPS (it ticks the box first)",
+  "evidence": "P5, P6",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "has no setting 'Debug'|SYS.*Debug",
+  "family": "STM32(H7|U5)",
+  "trap": "Debug is not on the SYS page of H7 and U5 but on a page of its own called DEBUG",
+  "fix": "plan line: DEBUG: Debug=Serial Wire",
+  "evidence": "P4, P5, P6",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "(^|\\| )RTC( \\||$)|RTC.*(LSI|LSE|not 1 Hz)",
+  "family": "STM32U5",
+  "trap": "The RTC stays on the LSI clock even when the LSE crystal is on",
+  "fix": "choose it in the clock tree; plan line: clock rtc=LSE",
+  "evidence": "P5",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "Memory Protection Unit",
+  "family": "STM32H7",
+  "trap": "A new H7 project asks whether to preconfigure the Memory Protection Unit, which stops an unattended run",
+  "fix": "say it in the plan: new STM32H743ZIT6; mpu=no",
+  "evidence": "P4",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "already_set.*(HSE input|PLL source|Clock Speed)|HSE_VALUE|PLLSource",
+  "family": "",
+  "trap": "CubeMX leaves values that equal ST's default out of the .ioc (seen: HSE 25 MHz on H7, PLL source HSE and I2C fast mode 400000 on F407)",
+  "fix": "a missing line is not a missing setting; the screen shows the value in force",
+  "evidence": "P3, P4",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "\\bRank\\b|Number Of Conversion",
+  "family": "STM32G4",
+  "trap": "The ranks of an ADC appear only after Number Of Conversion is raised, each folded under its own heading; the number itself ignores typing",
+  "fix": "plan: ADC1: Number Of Conversion=2; Rank 2 > Channel=Channel 2; Rank 2 > Sampling Time=47.5",
+  "evidence": "P2",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "User Label",
+  "family": "",
+  "trap": "The User Label box drops letters that are typed fast (SENSOR_EN became SNSOR_EN)",
+  "fix": "read the label back; plan: pin PB7=GPIO_Output; label=SENSOR_EN",
+  "evidence": "P5",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "Save Project As|already has its own file",
+  "family": "",
+  "trap": "The first save asks for a folder and starts in the folder of the previous project; the file is always <Name>/<Name>.ioc",
+  "fix": "plan line with the full path: save C:/work/demo/demo.ioc",
+  "evidence": "P1 to P6",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "Warning: Code Generation|wrong parameter values",
+  "family": "",
+  "trap": "Code generation stops with a warning when a peripheral has a value marked pink",
+  "fix": "answer No, correct the value (configure names it), generate again",
+  "evidence": "P5",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "CubeMX did not take the value|cursor went to another field",
+  "family": "",
+  "trap": "The first click on a value near the foot of the parameter list can open a help box there. The rows move, and what you type goes into the help text",
+  "fix": "send the plan line again (it looks for the cell before typing); by hand scroll the row to the middle first and read the value back",
+  "evidence": "r9 ADC",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ },
+ {
+  "when": "No PLL1 dividers|SYSCLK shows|HCLK is .* instead",
+  "family": "STM32H72",
+  "trap": "500 or 520 MHz on H723 needs PLL1 P=/1, and the APB limit there is 137.5 MHz, so the four APB buses need /2",
+  "fix": "use a plan line such as: clock hse=16; pll=HSE; sysclk=500; hclk=250 (it sets P=/1 and the four APB prescalers to /2)",
+  "evidence": "r9 H72b",
+  "cubemx": "6.18.0",
+  "confirmed": "2026-12-22"
+ }
+]

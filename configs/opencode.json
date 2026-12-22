@@ -1,0 +1,17 @@
+{
+  "mcp": {
+    "servers": {
+      "stm32cubemx": {
+        "type": "local",
+        "command": [
+          "C:\\path\\to\\stm32cubemx-mcp\\.venv\\Scripts\\python.exe",
+          "-m",
+          "stm32cubemx_mcp.cli"
+        ],
+        "environment": {
+          "STM32MX_VISION_MODE": "on"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+name: check
+on: [push, pull_request]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with the script from this commit, as a new user would
+        shell: powershell
+        run: |
+          $env:STM32MX_SOURCE = "https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip"
+          New-Item -ItemType Directory "$env:USERPROFILE\.cursor" -Force | Out-Null
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if (-not (Select-String -Quiet "stm32cubemx_mcp.cli" "$env:USERPROFILE\.cursor\mcp.json")) { throw "no entry in Cursor" }
+      - name: Tests
+        shell: powershell
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+          uv run --python 3.11 --extra dev pytest -q

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "stm32cubemx": {
+      "command": "C:\\path\\to\\stm32cubemx-mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "stm32cubemx_mcp.cli"
+      ],
+      "disabled": false
+    }
+  }
+}
