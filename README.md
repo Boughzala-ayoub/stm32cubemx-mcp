@@ -2,6 +2,8 @@
 
 Your AI sets up an STM32 project in the real STM32CubeMX window. You watch it click the pins, peripherals, DMA, interrupts and clock tree. Then it saves the `.ioc`, generates the code and compiles it.
 
+https://github.com/user-attachments/assets/bf13effe-c231-4a0a-a3c0-0187eb068e31
+
 One prompt, 4 minutes 58 seconds, compiled with 0 errors and 0 warnings. The project from the video is in [`examples/RaceLogger`](examples/RaceLogger/RaceLogger.ioc).
 
 **[Download the video](https://github.com/Boughzala-ayoub/stm32cubemx-mcp/releases/latest/download/stm32cubemx-mcp-demo.mp4)** (MP4, 7 MB)
