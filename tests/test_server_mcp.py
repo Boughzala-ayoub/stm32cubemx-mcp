@@ -17,6 +17,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ElicitResult, ImageContent, TextContent
 from PIL import Image
 
+from stm32cubemx_mcp.config import discover_cubemx_installation
 from stm32cubemx_mcp.cli import (
     CLIENT_CONFIG_METADATA,
     SUPPORTED_CLIENTS,
@@ -1063,4 +1064,4 @@ def test_installed_doctor_json_cli_command() -> None:
     for key in ("python", "packages", "cubemx", "windows_ocr", "monitors", "readiness"):
         assert key in report
     assert report["packages"]["mcp"] is not None
-    assert report["readiness"]["status"] in ("ready", "degraded")
+    assert (report["readiness"]["status"] == "not_ready") == (not discover_cubemx_installation()["exe_path"])
