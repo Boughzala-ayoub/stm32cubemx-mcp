@@ -18,8 +18,8 @@ if (-not $uv) {
     if (-not $uv) { throw "uv was not installed. Install it from https://docs.astral.sh/uv and run this again." }
 }
 
-Write-Host "Installing stm32cubemx-mcp" -ForegroundColor Cyan
-& $uv tool install --force --refresh --python 3.11 "stm32cubemx-mcp @ $source"
+Write-Host "Installing stm32cubemx-mcp, this can take a minute" -ForegroundColor Cyan
+& $uv tool install --quiet --force --refresh --python 3.11 "stm32cubemx-mcp @ $source"
 if ($LASTEXITCODE -ne 0) { throw "The install failed. If a file is in use, close your AI apps and run this again." }
 
 Write-Host "`nAdding it to your AI apps" -ForegroundColor Cyan

@@ -1043,7 +1043,7 @@ def test_cli_config_all_covers_every_supported_client() -> None:
 
 
 def test_installed_doctor_json_cli_command() -> None:
-    """Verify stm32cubemx-mcp.exe doctor --json exits 0 and emits valid diagnostic JSON."""
+    """doctor --json prints valid JSON, and exits 1 only on a PC that is not ready (no CubeMX)."""
     exe = Path(sys.executable).parent / "stm32cubemx-mcp.exe"
     cmd = (
         [str(exe), "doctor", "--json"]
@@ -1057,8 +1057,8 @@ def test_installed_doctor_json_cli_command() -> None:
         check=False,
         timeout=20,
     )
-    assert proc.returncode == 0, f"doctor --json failed (rc={proc.returncode}): {proc.stderr}\n{proc.stdout}"
     report = json.loads(proc.stdout)
+    assert proc.returncode == (report["readiness"]["status"] == "not_ready"), proc.stderr
     assert isinstance(report, dict)
     for key in ("python", "packages", "cubemx", "windows_ocr", "monitors", "readiness"):
         assert key in report
