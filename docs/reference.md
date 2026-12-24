@@ -37,7 +37,7 @@ In a TrustZone project, add `context=secure` or `context=non-secure` to the peri
 
 On chips with GPDMA, such as U5, a `dma` line takes the lowest free channel of GPDMA1. [`guide.md`](../src/stm32cubemx_mcp/guide.md) is the text the AI gets, with more examples.
 
-A call works for 35 seconds and then finishes the step it is in, because some apps end a tool call after 60. `configure(plan="continue")` does the rest. If your app has no such limit, `seconds=400` saves calls.
+A call works for 35 seconds and then finishes the step it is in, because some apps end a tool call after 60. `configure(plan="continue")` does the rest. With `seconds=110` a job needs fewer calls. More is not better in Claude Code, which moves a call to the background after 120 seconds.
 
 ## What happens when a step fails
 

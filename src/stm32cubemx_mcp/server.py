@@ -29,7 +29,7 @@ FORM_SECONDS = 45.0
 # many apps end a tool call after 60 seconds, and stm32mx finishes a step it has begun, which can take 15
 SHORT = 35
 
-Seconds = Annotated[int, Field(description="How long to work before handing back; 'continue' then goes on. Keep 35 if your app ends a tool call after 60 seconds. If it does not, 400 saves calls.", ge=10, le=3000)]
+Seconds = Annotated[int, Field(description="How long to work before handing back; 'continue' then goes on. Use 110 in Claude Code, which moves a call of more than 120 seconds to the background. Keep 35 if your app ends a tool call after 60 seconds.", ge=10, le=3000)]
 READS = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 CHANGES = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 

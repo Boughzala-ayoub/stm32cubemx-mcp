@@ -2,11 +2,11 @@
 
 Your AI sets up an STM32 project in the real STM32CubeMX window. You watch it set the pins, peripherals, DMA, interrupts and clock tree, and your own mouse and keyboard stay free. Then it saves the `.ioc`, generates the code and compiles it.
 
-https://github.com/user-attachments/assets/bf13effe-c231-4a0a-a3c0-0187eb068e31
+https://github.com/user-attachments/assets/dcd88fcf-88d1-4fcf-9d6d-935b1d26808f
 
-One prompt, 4 minutes 58 seconds, compiled with 0 errors and 0 warnings. The video shows version 0.1, which still moved the real mouse. The project from the video is in [`examples/RaceLogger`](examples/RaceLogger/RaceLogger.ioc).
+One prompt, 4 minutes 35 seconds, compiled with 0 errors and 0 warnings. The PC was locked the whole time. Fast parts of the video have a label. The project from the video is in [`examples/RaceLogger`](examples/RaceLogger/RaceLogger.ioc).
 
-**[Download the video](https://github.com/Boughzala-ayoub/stm32cubemx-mcp/releases/latest/download/stm32cubemx-mcp-demo.mp4)** (MP4, 7 MB)
+**[Download the video](https://github.com/Boughzala-ayoub/stm32cubemx-mcp/releases/latest/download/stm32cubemx-mcp-demo.mp4)** (MP4, 8 MB)
 
 ## Install
 
@@ -73,7 +73,7 @@ You can also ask your AI to check an `.ioc` file you already have. That opens an
 
 ## You can keep working
 
-The clicks and keys go to the CubeMX window only. CubeMX can stay behind your other windows. A red frame and a small red pointer show where the AI is. If you click or type in CubeMX yourself, the AI waits until you have done nothing there for 2 seconds.
+The clicks and keys go to the CubeMX window only. CubeMX can stay behind your other windows, and on Windows the work goes on while the screen is locked. The PC must not go to sleep. A red frame and a small red pointer show where the AI is. If you click or type in CubeMX yourself, the AI waits until you have done nothing there for 2 seconds.
 
 ## It asks you first
 

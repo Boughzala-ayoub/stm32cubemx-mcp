@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stm32cubemx-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "MCP server that lets an AI configure STM32 projects in the real STM32CubeMX window, then compile them"
 readme = "README.md"
 requires-python = ">=3.11"
