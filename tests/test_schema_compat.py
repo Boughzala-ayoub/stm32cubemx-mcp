@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from stm32cubemx_mcp.config import SessionConfig
 from stm32cubemx_mcp.schema_compat import (
     ALLOWED_SCALAR_TYPES,
     FORBIDDEN_SCHEMA_KEYS,
@@ -16,21 +15,7 @@ from stm32cubemx_mcp.schema_compat import (
 )
 from stm32cubemx_mcp.server import create_server
 
-EXPECTED_TOOL_NAMES: frozenset[str] = frozenset(
-    {
-        "session",
-        "observe",
-        "inspect",
-        "navigate",
-        "set_control",
-        "press",
-        "raw_input",
-        "project",
-        "wait",
-        "decide",
-        "configure",
-    }
-)
+EXPECTED_TOOL_NAMES: frozenset[str] = frozenset({"configure", "decide", "check", "project", "session", "observe", "press", "raw_input"})
 
 
 def _walk_keys(obj: Any) -> set[str]:
@@ -345,21 +330,18 @@ class TestValidateUniversalSchema:
 
 
 # ---------------------------------------------------------------------------
-# CRITICAL UNIVERSAL AI GATE: Real MCPServer 10-tool flat-scalar schema audit
+# CRITICAL UNIVERSAL AI GATE: Real MCPServer flat-scalar schema audit
 # ---------------------------------------------------------------------------
 
 
 async def test_real_server_universal_ai_schema_gate() -> None:
-    """Instantiate real create_server() and verify all 10 V2 tools pass strict flat-scalar checks."""
-    server = create_server(
-        config=SessionConfig(vision_mode="on", installation={}),
-        controller=object(),
-    )
+    """Instantiate real create_server() and verify all tools pass strict flat-scalar checks."""
+    server = create_server()
     tools = await server.list_tools()
     tool_names = [t.name for t in tools]
 
-    # Exact V3 11-tool count and inventory
-    assert len(tools) == 11, f"Expected 11 tools, got {len(tools)}: {tool_names}"
+    # Exact inventory
+    assert len(tools) == 8, f"Expected 8 tools, got {len(tools)}: {tool_names}"
     assert set(tool_names) == EXPECTED_TOOL_NAMES
 
     # Hard gate: ZERO headless CubeMX CLI tools exposed
@@ -407,15 +389,12 @@ async def test_real_server_universal_ai_schema_gate() -> None:
 
 async def test_patch_mcp_server_schemas_strict_all_required_mode() -> None:
     """Verify patch_mcp_server_schemas(..., strict_all_required=True) marks all params required."""
-    server = create_server(
-        config=SessionConfig(vision_mode="off", installation={}),
-        controller=object(),
-    )
+    server = create_server()
     patched = patch_mcp_server_schemas(server, strict_all_required=True)
-    assert patched == 11
+    assert patched == 8
 
     tools = await server.list_tools()
-    assert len(tools) == 11
+    assert len(tools) == 8
     for tool in tools:
         schema = tool.input_schema
         assert validate_universal_schema(tool.name, schema) == []

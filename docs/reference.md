@@ -7,6 +7,7 @@
 - [Tools](#tools), [resources](#resources) and [prompts](#prompts)
 - [Commands](#commands)
 - [Environment variables](#environment-variables)
+- [Coming from version 0.1](#coming-from-version-01)
 - [Adding the server by hand](#adding-the-server-by-hand)
 - [How it sees and clicks](#how-it-sees-and-clicks)
 - [Troubleshooting](#troubleshooting)
@@ -34,25 +35,19 @@
 
 In a TrustZone project, add `context=secure` or `context=non-secure` to the peripheral, pin and interrupt lines.
 
-The `dma` line does not work on chips with GPDMA, such as U5. There the AI sets each channel on the GPDMA page.
+On chips with GPDMA, such as U5, a `dma` line takes the lowest free channel of GPDMA1. [`guide.md`](../src/stm32cubemx_mcp/guide.md) is the text the AI gets, with more examples.
 
-A call stops after about 45 seconds, because some apps give up after 60. `configure(plan="continue")` does the rest. It also carries on after a question to the user.
-
-Before each save the server looks for values that CubeMX paints pink, because CubeMX saves those without a warning. After the save it returns the matching lines of the `.ioc` file.
+A call works for 35 seconds and then finishes the step it is in, because some apps end a tool call after 60. `configure(plan="continue")` does the rest. If your app has no such limit, `seconds=400` saves calls.
 
 ## What happens when a step fails
 
-The server tries a failed step again at once. If it still fails, it gets another try after the rest of the plan, because some CubeMX fields only open up once a DMA channel or another mode exists.
+A setting that did not arrive is tried up to three times, the last time after leaving and opening the page again. If it still fails, it gets another try after the rest of the plan, because some CubeMX fields only open up once a DMA channel or another mode exists.
 
-When the later try works, the server writes a rule, such as "STM32F4 ADC: set DMA Continuous Requests after the rest of the plan". The next run follows it from the start. A rule that causes a failure is switched off for good. Rules are in `%LOCALAPPDATA%\stm32cubemx_mcp\rules.json`. This lists the rules, the last runs and the failures that were never solved:
+When the later try works, that becomes a rule, such as "STM32F4 ADC: set DMA Continuous Requests after the rest of the plan". The next run follows it from the start. `session(action="doctor")` lists the rules, the last projects and the failures that were never solved.
 
-```powershell
-& "$(uv tool dir)\stm32cubemx-mcp\Scripts\python.exe" -m stm32cubemx_mcp.rules
-```
+After the save, every line of the plan is compared with the `.ioc` file, and what is missing is set and saved again. A few settings leave no clear trace in the file. The answer lists those under `not_verified`.
 
-[`lessons.json`](../src/stm32cubemx_mcp/lessons.json) holds traps met on CubeMX 6.18.0, each with a fix that was checked in a saved project. The AI sees a lesson when its trap occurs. An AI can add one with a `lesson` line. The server keeps it only if a matching step failed in this session and the `proof` text is in the saved `.ioc`.
-
-CubeMX gets slower and makes more mistakes after many projects in one session. It used 2.8 GB after about 80 projects in testing. Close and reopen it from time to time.
+If CubeMX crashes, it is started again and the work is repeated. If it hangs for 3 minutes, the same happens, but you are asked first when the project is yours. CubeMX 6.18 can also freeze after you type a clock frequency. The helper frees it, and unsaved work stays.
 
 ## Compile step
 
@@ -62,58 +57,49 @@ CubeMX 6.18 writes `(READONLY)` in its linker scripts, which GCC 10 and older do
 
 ## Questions to the user
 
-A tool can answer `needs_user_decision`. Every tool that changes something is then blocked until the user has answered. The AI shows the question and passes the answer on with `decide(action="answer", ...)`. The user can also click the button in CubeMX. Apps that support MCP forms show the question as a form.
+A tool can answer `needs_user_decision`. Nothing more is clicked until the user has answered. The AI shows the question and passes the answer on with `decide`. The user can also click the button in CubeMX. Apps that support MCP forms show the question as a form.
 
 This happens for:
 
-- warnings, overwrite questions, downloads, licences and any dialog the server does not know
-- TrustZone and the default settings of a board, unless the plan already says what to choose
-- problems found in the check before code generation: SMPS or LDO not chosen, TrustZone memory regions not set, no debug pins, an RTOS that shares SysTick with the HAL, PWM channels with a duty of 0
+- warnings, overwrite questions, downloads, licences and any dialog that the plan does not answer
+- doubtful defaults found before the code is generated, such as the power supply type or missing debug pins
 
-Answers are saved in `.stm32cubemx_decisions.json` next to the `.ioc` file, so the same question does not come up again for that project.
+Answers are saved in `.stm32cubemx_decisions.json` next to the `.ioc` file.
 
-With `practice on`, the AI may answer ordinary dialogs itself. It is off by default and works only for projects inside a folder called `practice`. The log marks those answers as `ai_practice`. Downloads, licences, sign-in and updates still go to the user.
+With `practice on`, the AI may answer ordinary dialogs itself. It is off by default, works only for projects inside a folder called `practice`, and cannot be switched on while a question is open. The log marks those answers as `ai_practice`. Downloads, licences, sign-in and updates still go to the user.
 
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
 | `configure` | A whole job in one call, see [plan lines](#plan-lines) |
-| `session` | Start, focus, move or close CubeMX, change settings such as `vision_mode` |
-| `observe` | Read the screen or one part of it, with a screenshot if wanted |
-| `inspect` | Search for an element, zoom into an area, read a whole table or list, list conflicts |
-| `navigate` | Open a tab, a peripheral or a pin |
-| `set_control` | Set one field, list, checkbox or table cell and read it back |
-| `press` | Click a button, menu entry or pin |
-| `raw_input` | Mouse and keyboard for anything else, such as dragging a signal to another pin |
-| `project` | New project, load, save, generate, read the `.ioc`, check before generating |
-| `wait` | Wait for a text, a dialog to close or CubeMX to finish |
-| `decide` | Show, answer or cancel a question to the user |
+| `decide` | Passes on the user's answer to a question, then goes on with the plan |
+| `check` | Reads a saved `.ioc`: real rates, doubtful settings, and what differs from a plan. Opens nothing |
+| `project` | Opens a project, or reads the pins, clocks, interrupts and so on of an `.ioc` file |
+| `session` | `status`: open project, open question, what is left. `doctor`: what is installed and learned |
+| `observe` | Lists what is on screen, with a picture of the window if wanted |
+| `press` | Clicks a number from `observe`, or a text |
+| `raw_input` | Types, sends keys, scrolls and drags |
 
 Every parameter is a plain text, number or yes/no value. No lists or nested objects, because some models and apps cannot handle those.
 
-Tools that change something say what happened:
+`status` in an answer of `configure`:
 
 | Status | Meaning |
 | --- | --- |
-| `applied` | Done, and the new value was read back |
-| `already_set` | It was already like this |
-| `not_applied` | It did not work |
-| `ambiguous` | Several controls match, nothing was clicked |
+| `applied`, `already_set` | Done and compared with the saved file |
+| `not_applied` | Something did not work. `not_done` has the lines and the reasons |
+| `not_finished` | Out of time, call `configure(plan="continue")` |
 | `needs_user_decision` | Waiting for the user |
-| `blocked` | Not possible in this state |
-| `unverified` | The click was sent, but there is nothing to read back |
-| `outcome_unknown` | The result could not be read |
 
 ## Resources
 
 | Address | Content |
 | --- | --- |
-| `cubemx://guide` | Instructions for the AI, with every lesson |
-| `cubemx://status` | Window, open dialogs, current project, settings |
-| `cubemx://ui-tree` | The last elements read from the screen |
+| `cubemx://guide` | Instructions for the AI |
+| `cubemx://status` | Open project, dialogs, what is left of the plan |
 | `cubemx://project/ioc` | Summary of the open `.ioc` file |
-| `cubemx://decisions` | Open question, history and saved answers |
+| `cubemx://decisions` | Saved answers of the open project |
 
 ## Prompts
 
@@ -126,8 +112,8 @@ If the terminal does not know `stm32cubemx-mcp`, run `uv tool update-shell` and 
 | Command | What it does |
 | --- | --- |
 | `stm32cubemx-mcp` | Runs the server over stdio. AI apps start it this way |
-| `stm32cubemx-mcp install` | Adds the server to every AI app found on this PC |
-| `stm32cubemx-mcp doctor` | Checks CubeMX, Java, text recognition and monitors |
+| `stm32cubemx-mcp install` | Adds the server to every AI app found on this computer |
+| `stm32cubemx-mcp doctor` | Shows CubeMX, the compiler, the firmware packages and the learned rules |
 | `stm32cubemx-mcp config --client cursor` | Prints the entry for one app. `--client all` prints all of them |
 
 Options for the server:
@@ -138,25 +124,24 @@ Options for the server:
 | `--transport` | `stdio` (default), `streamable-http`, `sse` |
 | `--host`, `--port`, `--path` | `127.0.0.1`, `8765`, `/mcp` for HTTP |
 | `--cubemx-dir` | Folder of STM32CubeMX |
-| `--overlay` | `som` (numbered marks, default), `grid`, `som+grid`, `none` |
-| `--coord-space` | `normalized` (0 to 1000, default), `image`, `window`, `screen` |
 | `--log-level` | `DEBUG`, `INFO` (default), `WARNING`, `ERROR`. Logs go to stderr |
 
 ## Environment variables
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `STM32MX_HOME` | found by itself | Folder with `STM32CubeMX.exe` |
-| `STM32MX_EXE` | found by itself | Path of `STM32CubeMX.exe` |
-| `STM32MX_JAB_DLL` | found by itself | Path of `windowsaccessbridge-64.dll` |
+| `STM32MX_HOME` | found by itself | Folder of STM32CubeMX |
 | `STM32MX_VISION_MODE` | `on` | `off` never sends images |
-| `STM32MX_OVERLAY` | `som` | Marks drawn on screenshots |
-| `STM32MX_COORD_SPACE` | `normalized` | Coordinates for `raw_input` and `inspect` |
-| `STM32MX_IMAGE_DETAIL` | `standard` | `high` sends larger screenshots |
-| `STM32MX_IMAGE_FORMAT` | `jpeg` | or `png` |
-| `STM32MX_OCR_ENABLED` | `true` | Windows text recognition |
-| `STM32MX_JAB_ENABLED` | `true` | Java Access Bridge |
-| `STM32MX_SCREENSHOT_DIR` | off | Also save screenshots in this folder |
+| `STM32MX_ENGINE` | downloaded | Path of your own `stm32mx` program |
+
+## Coming from version 0.1
+
+Run the install command again. The entries in your AI apps still work, and old options such as `--overlay` are ignored.
+
+- `inspect` is now `observe`, `navigate` and `set_control` are plan lines, and `wait` is no longer needed.
+- `session` no longer starts, moves or closes CubeMX. `configure` starts it, and the window can stay where it is.
+- New projects from CubeMX's board list, marks on screenshots and Windows text recognition are gone.
+- Rules that version 0.1 learned on your computer are not taken over.
 
 ## Adding the server by hand
 
@@ -171,20 +156,14 @@ stm32cubemx-mcp config --client all --transport http
 
 ## How it sees and clicks
 
-CubeMX is a Java program, and Windows cannot look inside its window. The server loads a small helper into CubeMX that reports what is on screen: fields, lists, tables and their positions. The helper only reads. It is compiled on first use with the Java that comes with CubeMX. If it does not load, the server falls back to the Java Access Bridge and to Windows text recognition, which also reads the pin names on the chip picture.
-
-Every change is a real mouse click or key press. Before the first change to a saved project, the server copies the `.ioc` file next to the original.
+The server passes each job to [`stm32mx`](https://github.com/Boughzala-ayoub/stm32cubemx-cli), a program without other parts. The installer downloads the version this server was tested with and checks it against a fixed checksum. `stm32mx` starts CubeMX with a small Java helper inside, or adds the helper to a CubeMX that is already open. The helper reads the window and gives it mouse and key events directly, so nothing goes through your real mouse. It listens only on your own computer, on 127.0.0.1, and only to commands with a random key. ST's files are not changed.
 
 ## Troubleshooting
 
-**The AI sees few or no elements.** Close CubeMX and let the AI start it with `session(action="launch")`. The helper then loads with it.
-
 **CubeMX is not found.** Run `stm32cubemx-mcp doctor`. If CubeMX is in an unusual folder, set `STM32MX_HOME` in the `env` block of the entry in your app.
 
-**Clicks do nothing.** CubeMX probably runs as administrator and your AI app does not. Windows then drops the clicks. Start both as a normal user.
+**CubeMX does not let the helper in.** Save your work, close CubeMX and let the AI start it.
 
-**Everything is blocked.** There is an open question. Ask the AI for `decide(action="status")`, or answer the dialog in CubeMX.
+**Nothing is clicked.** There may be an open question. Ask the AI for `session(action="status")`, or answer the dialog in CubeMX.
 
-**Text recognition is not available.** Add a language with text recognition in Windows Settings, under Time & language.
-
-**Two monitors with different scaling.** Keep the CubeMX window on one of them.
+**`stm32mx` could not be downloaded.** Get it from its [releases](https://github.com/Boughzala-ayoub/stm32cubemx-cli/releases) and set `STM32MX_ENGINE` to its path.

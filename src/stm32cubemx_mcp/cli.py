@@ -3,22 +3,16 @@
 from __future__ import annotations
 
 import argparse
-import ctypes
-import importlib.metadata
-import inspect
 import json
 import logging
-import platform
-import subprocess
+import os
 import sys
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import anyio
 
 from . import __version__
-from .config import SessionConfig, discover_cubemx_installation
-from .models import CoordSpace, OverlayMode, VisionMode
 
 logger = logging.getLogger("stm32cubemx_mcp.cli")
 
@@ -103,291 +97,19 @@ def _resolve_python_exe(python_exe: str | None) -> str:
     """Resolve ``python_exe`` or default to the current interpreter path."""
     if python_exe and python_exe.strip() and python_exe.strip() != "<auto>":
         return python_exe.strip()
-    try:
-        return str(Path(sys.executable).resolve())
-    except OSError:
-        return sys.executable
+    return os.path.abspath(sys.executable)  # not resolve(): on Linux that leaves the environment that has this package
 
 
-def _package_version(dist_name: str) -> str | None:
-    """Return installed distribution version or ``None`` if unavailable."""
-    try:
-        return importlib.metadata.version(dist_name)
-    except importlib.metadata.PackageNotFoundError:
-        return None
-
-
-def _probe_windows_ocr() -> dict[str, Any]:
-    """Probe Windows built-in ``Windows.Media.Ocr.OcrEngine`` availability and languages."""
-    if sys.platform != "win32":
-        return {
-            "available": False,
-            "languages": [],
-            "error": "Windows.Media.Ocr is only available on Windows.",
-        }
-
-    ps_script = (
-        "Add-Type -AssemblyName System.Runtime.WindowsRuntime; "
-        "$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]; "
-        "$langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | "
-        "ForEach-Object { $_.LanguageTag }; "
-        "Write-Output ($langs -join ',')"
-    )
-    try:
-        proc = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except Exception as exc:
-        return {
-            "available": False,
-            "languages": [],
-            "error": f"Failed to probe Windows.Media.Ocr: {exc}",
-        }
-
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout).strip()
-        return {
-            "available": False,
-            "languages": [],
-            "error": err or f"PowerShell exited with code {proc.returncode}",
-        }
-
-    raw_langs = proc.stdout.strip()
-    languages = [tag.strip() for tag in raw_langs.split(",") if tag.strip()]
-    return {
-        "available": bool(languages),
-        "languages": languages,
-        "error": "" if languages else "No Windows OCR recognizer language packs installed.",
-    }
-
-
-def _probe_monitors() -> dict[str, Any]:
-    """Inspect connected displays and virtual desktop layout using ``mss``."""
-    result: dict[str, Any] = {
-        "available": False,
-        "virtual_desktop": None,
-        "monitors": [],
-        "system_dpi": None,
-        "error": "",
-    }
-
-    if sys.platform == "win32":
-        try:
-            user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-            if hasattr(user32, "GetDpiForSystem"):
-                result["system_dpi"] = int(user32.GetDpiForSystem())
-        except Exception:
-            pass
+def run_doctor() -> int:
+    """What is installed. The exit code is 1 when something is missing."""
+    from . import engine
 
     try:
-        import mss
-
-        mss_cls = getattr(mss, "MSS", mss.mss)
-        with mss_cls() as sct:
-            raw_monitors = list(sct.monitors)
-    except Exception as exc:
-        result["error"] = f"Failed to query monitors via mss: {exc}"
-        return result
-
-    if not raw_monitors:
-        result["error"] = "No monitors reported by mss."
-        return result
-
-    result["available"] = True
-    vmon = raw_monitors[0]
-    result["virtual_desktop"] = {
-        "left": int(vmon.get("left", 0)),
-        "top": int(vmon.get("top", 0)),
-        "width": int(vmon.get("width", 0)),
-        "height": int(vmon.get("height", 0)),
-    }
-
-    physical: list[dict[str, Any]] = []
-    for idx, mon in enumerate(raw_monitors[1:], start=1):
-        entry: dict[str, Any] = {
-            "index": idx,
-            "left": int(mon.get("left", 0)),
-            "top": int(mon.get("top", 0)),
-            "width": int(mon.get("width", 0)),
-            "height": int(mon.get("height", 0)),
-        }
-        if "is_primary" in mon:
-            entry["is_primary"] = bool(mon["is_primary"])
-        if "name" in mon:
-            entry["name"] = str(mon["name"])
-        physical.append(entry)
-
-    result["monitors"] = physical
-    return result
-
-
-def run_doctor(cubemx_dir: str | None = None) -> dict[str, Any]:
-    """Run an environment & STM32CubeMX readiness diagnostic check."""
-    installation = discover_cubemx_installation(override_dir=cubemx_dir)
-    ocr_info = _probe_windows_ocr()
-    monitor_info = _probe_monitors()
-
-    packages = {
-        "stm32cubemx-mcp": _package_version("stm32cubemx-mcp") or __version__,
-        "mcp": _package_version("mcp"),
-        "pillow": _package_version("pillow"),
-        "mss": _package_version("mss"),
-        "pydantic": _package_version("pydantic"),
-        "pyperclip": _package_version("pyperclip"),
-    }
-
-    exe_found = bool(installation.get("exe_path"))
-    jre_found = bool(installation.get("jre_dir"))
-    jab_dll_found = bool(installation.get("jab_dll"))
-    ocr_available = bool(ocr_info.get("available"))
-    monitors_available = bool(monitor_info.get("available"))
-
-    issues: list[str] = []
-    warnings: list[str] = []
-
-    if sys.version_info < (3, 11):
-        issues.append(f"Python >= 3.11 required (detected {platform.python_version()}).")
-    if packages["mcp"] is None:
-        issues.append("Package 'mcp' is not installed in the active Python environment.")
-    if packages["pillow"] is None:
-        issues.append("Package 'pillow' is not installed.")
-    if packages["mss"] is None:
-        issues.append("Package 'mss' is not installed.")
-
-    if not exe_found:
-        issues.append(
-            "STM32CubeMX.exe was not found automatically. Pass --cubemx-dir or set STM32MX_HOME."
-        )
-    if not jre_found:
-        warnings.append(
-            "Bundled STM32CubeMX JRE directory was not found; Java Access Bridge may rely on system DLL."
-        )
-    if not jab_dll_found:
-        warnings.append(
-            "WindowsAccessBridge-64.dll not found; semantic JAB tree will be unavailable (OCR + vision still work)."
-        )
-    if not ocr_available:
-        warnings.append(
-            f"Windows.Media.Ocr unavailable ({ocr_info.get('error', 'unknown reason')})."
-        )
-    if not monitors_available:
-        warnings.append(
-            f"Monitor layout detection failed ({monitor_info.get('error', 'unknown reason')})."
-        )
-
-    ready_vision = (
-        packages["mcp"] is not None
-        and packages["pillow"] is not None
-        and packages["mss"] is not None
-        and exe_found
-        and monitors_available
-    )
-    ready_text_only = (
-        packages["mcp"] is not None
-        and exe_found
-        and (jab_dll_found or ocr_available)
-    )
-
-    if issues:
-        overall_status = "not_ready"
-    elif warnings:
-        overall_status = "degraded"
-    else:
-        overall_status = "ready"
-
-    return {
-        "python": {
-            "version": platform.python_version(),
-            "implementation": platform.python_implementation(),
-            "executable": sys.executable,
-            "platform": platform.platform(),
-        },
-        "packages": packages,
-        "cubemx": {
-            **installation,
-            "exe_found": exe_found,
-            "jre_found": jre_found,
-            "jab_dll_found": jab_dll_found,
-        },
-        "windows_ocr": ocr_info,
-        "monitors": monitor_info,
-        "readiness": {
-            "status": overall_status,
-            "ready_vision_mode": ready_vision,
-            "ready_text_only_mode": ready_text_only,
-            "issues": issues,
-            "warnings": warnings,
-        },
-    }
-
-
-def format_doctor_report(report: dict[str, Any]) -> str:
-    """Format a :func:`run_doctor` dict into a concise, human-readable report."""
-    py = report["python"]
-    pkgs = report["packages"]
-    mx = report["cubemx"]
-    ocr = report["windows_ocr"]
-    mons = report["monitors"]
-    ready = report["readiness"]
-
-    lines: list[str] = [
-        f"stm32cubemx-mcp doctor (v{__version__})",
-        "=" * 56,
-        f"Python          : {py['version']} ({py['implementation']})",
-        f"Executable      : {py['executable']}",
-        f"Platform        : {py['platform']}",
-        f"MCP SDK         : {pkgs['mcp'] or 'MISSING'}",
-        f"Dependencies    : pillow={pkgs['pillow'] or 'MISSING'}, mss={pkgs['mss'] or 'MISSING'}, "
-        f"pydantic={pkgs['pydantic'] or 'MISSING'}, pyperclip={pkgs['pyperclip'] or 'MISSING'}",
-        "",
-        "STM32CubeMX Installation:",
-        f"  install_dir   : {mx['install_dir'] or '(not found)'}",
-        f"  exe_path      : {mx['exe_path'] or '(not found)'}",
-        f"  jre_dir       : {mx['jre_dir'] or '(not found)'}",
-        f"  jab_dll       : {mx['jab_dll'] or '(not found)'}",
-        "",
-        "Windows.Media.Ocr:",
-        f"  available     : {'yes' if ocr['available'] else 'no'}",
-        f"  languages     : {', '.join(ocr['languages']) if ocr['languages'] else '(none)'}",
-    ]
-    if ocr.get("error"):
-        lines.append(f"  detail        : {ocr['error']}")
-
-    lines.append("")
-    lines.append("Monitors:")
-    if mons.get("available"):
-        vd = mons["virtual_desktop"]
-        dpi_str = f", system_dpi={mons['system_dpi']}" if mons.get("system_dpi") else ""
-        lines.append(
-            f"  virtual       : {vd['width']}x{vd['height']} at ({vd['left']}, {vd['top']}){dpi_str}"
-        )
-        for m in mons.get("monitors", []):
-            primary_tag = " [primary]" if m.get("is_primary") else ""
-            lines.append(
-                f"  display #{m['index']}    : {m['width']}x{m['height']} at ({m['left']}, {m['top']}){primary_tag}"
-            )
-    else:
-        lines.append(f"  unavailable   : {mons.get('error', 'unknown')}")
-
-    lines.extend(
-        [
-            "",
-            "Readiness Summary:",
-            f"  status        : {ready['status'].upper()}",
-            f"  vision_mode   : {'READY' if ready['ready_vision_mode'] else 'NOT READY'}",
-            f"  text_only     : {'READY' if ready['ready_text_only_mode'] else 'NOT READY'}",
-        ]
-    )
-    for issue in ready.get("issues", []):
-        lines.append(f"  [ISSUE]       : {issue}")
-    for warn in ready.get("warnings", []):
-        lines.append(f"  [WARN]        : {warn}")
-
-    return "\n".join(lines)
+        report = anyio.run(engine.call, "doctor")
+    except RuntimeError as exc:
+        report = {"status": "not_ready", "next": [str(exc)]}
+    print(json.dumps({"stm32cubemx-mcp": __version__, "stm32mx": report.pop("version", None), "python": sys.executable, **report}, indent=2, ensure_ascii=False))
+    return int(report["status"] != "ok")
 
 
 def _build_stdio_args(text_only: bool) -> list[str]:
@@ -686,34 +408,19 @@ def _add_server_options(
         help="HTTP endpoint path (default: /mcp for streamable-http, /sse for sse).",
     )
     parser.add_argument(
-        "--vision-mode",
-        choices=("on", "off", "auto"),
-        default=_d(None),
-        help="Override vision mode (on, off, auto). Defaults to STM32MX_VISION_MODE env or 'on'.",
-    )
-    parser.add_argument(
         "--text-only",
         action="store_true",
-        default=_d(False),
-        help="Shorthand for --vision-mode off (no screenshots returned; JAB + OCR only).",
-    )
-    parser.add_argument(
-        "--coord-space",
-        choices=("normalized", "image", "window", "screen"),
-        default=_d(None),
-        help="Override default coordinate space (normalized, image, window, screen).",
-    )
-    parser.add_argument(
-        "--overlay",
-        choices=("som", "grid", "som+grid", "none"),
-        default=_d(None),
-        help="Override default visual annotation overlay (som, grid, som+grid, none).",
+        default=_d(os.environ.get("STM32MX_VISION_MODE", "").lower() == "off"),
+        help="Never send images.",
     )
     parser.add_argument(
         "--cubemx-dir",
         default=_d(None),
-        help="Optional override path to the STM32CubeMX installation directory.",
+        help="Folder of STM32CubeMX, if it is not found by itself.",
     )
+    # version 0.1 had these; entries in the settings of AI apps may still use them
+    for old in ("--vision-mode", "--coord-space", "--overlay"):
+        parser.add_argument(old, default=_d(None), help=argparse.SUPPRESS)
     parser.add_argument(
         "--log-level",
         choices=("DEBUG", "INFO", "WARNING", "ERROR"),
@@ -728,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="stm32cubemx-mcp",
         description=(
-            "Universal Computer-Use MCP Server for STM32CubeMX on Windows. "
+            "Sets up STM32 projects in the real STM32CubeMX window. "
             "Run with no subcommand (or 'run') to start the MCP server."
         ),
     )
@@ -749,18 +456,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor_parser = subparsers.add_parser(
         "doctor",
-        help="Inspect Python, MCP, STM32CubeMX install, Windows OCR, and monitors.",
+        help="Show what is installed: CubeMX, compiler, firmware packages.",
     )
     doctor_parser.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
-        help="Output health check report as JSON.",
-    )
-    doctor_parser.add_argument(
-        "--cubemx-dir",
-        default=None,
-        help="Optional STM32CubeMX installation directory override.",
+        help=argparse.SUPPRESS,  # it always is
     )
 
     subparsers.add_parser(
@@ -788,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--text-only",
         action="store_true",
         default=False,
-        help="Configure client for text-only mode (no images; JAB + OCR only).",
+        help="Configure client for text-only mode (no images).",
     )
     config_parser.add_argument(
         "--host",
@@ -815,28 +517,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_session_config_from_args(args: argparse.Namespace) -> SessionConfig:
-    """Create a ``SessionConfig`` from environment variables overlaid with CLI flags."""
-    config = SessionConfig.from_env()
-
-    if getattr(args, "text_only", False):
-        config.vision_mode = "off"
-    elif getattr(args, "vision_mode", None) is not None:
-        config.vision_mode = cast(VisionMode, args.vision_mode)
-
-    if getattr(args, "coord_space", None) is not None:
-        config.default_coord_space = cast(CoordSpace, args.coord_space)
-
-    if getattr(args, "overlay", None) is not None:
-        config.default_overlay = cast(OverlayMode, args.overlay)
-
-    cubemx_dir = getattr(args, "cubemx_dir", None)
-    if cubemx_dir:
-        config.installation = discover_cubemx_installation(override_dir=cubemx_dir)
-
-    return config
-
-
 async def _serve_stdio(server: Any) -> None:
     """Speak only the ``initialize`` handshake, which every client knows.
 
@@ -854,35 +534,18 @@ async def _serve_stdio(server: Any) -> None:
 def _run_server(args: argparse.Namespace) -> int:
     """Instantiate and run the STM32CubeMX MCP server."""
     _configure_stderr_logging(getattr(args, "log_level", "INFO"))
-    session_config = _build_session_config_from_args(args)
+    if folder := getattr(args, "cubemx_dir", None) or (os.environ.get("STM32MX_EXE") and Path(os.environ["STM32MX_EXE"]).parent):
+        os.environ["STM32MX_HOME"] = str(folder)  # stm32mx reads it
+    from .server import create_server
 
-    try:
-        from .server import create_server
-    except ImportError as exc:
-        logger.error("Failed to import stm32cubemx_mcp.server.create_server: %s", exc)
-        return 1
-
-    sig = inspect.signature(create_server)
-    if len(sig.parameters) > 0:
-        created = create_server(session_config)
-    else:
-        created = create_server()
-
-    server = created[0] if isinstance(created, tuple) else created
+    server = create_server(images=not (args.text_only or args.vision_mode == "off"))
 
     transport: str = getattr(args, "transport", "stdio")
     host: str = getattr(args, "host", "127.0.0.1")
     port: int = int(getattr(args, "port", 8765))
     raw_path: str | None = getattr(args, "path", None)
 
-    logger.info(
-        "Starting stm32cubemx-mcp v%s (transport=%s, vision_mode=%s, coord_space=%s, overlay=%s)",
-        __version__,
-        transport,
-        session_config.vision_mode,
-        session_config.default_coord_space,
-        session_config.default_overlay,
-    )
+    logger.info("Starting stm32cubemx-mcp v%s (transport=%s)", __version__, transport)
 
     if transport == "stdio":
         anyio.run(_serve_stdio, server)
@@ -918,12 +581,7 @@ def main(argv: list[str] | None = None) -> int:
 
     command = getattr(args, "command", None)
     if command == "doctor":
-        report = run_doctor(cubemx_dir=getattr(args, "cubemx_dir", None))
-        if getattr(args, "as_json", False):
-            print(json.dumps(report, indent=2))
-        else:
-            print(format_doctor_report(report))
-        return 0 if report["readiness"]["status"] != "not_ready" else 1
+        return run_doctor()
 
     if command == "install":
         from .install import install  # it imports this module
@@ -954,7 +612,6 @@ __all__ = [
     "CLIENT_CONFIG_METADATA",
     "SUPPORTED_CLIENTS",
     "build_parser",
-    "format_doctor_report",
     "generate_client_config",
     "main",
     "run_doctor",

@@ -7,11 +7,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
-from .build import tools
+import anyio
+
+from . import engine
 from .cli import generate_client_config
-from .config import discover_cubemx_installation
 
 NAME = "stm32cubemx"
 ADDED, THERE = "added", "already there, not changed"
@@ -19,7 +21,9 @@ ADDED, THERE = "added", "already there, not changed"
 
 def by_file() -> list[tuple[str, Path, str, dict]]:
     """App, its settings file, whose format it uses, extra keys. The app counts as installed if the folder exists."""
-    home, roaming, local = Path.home(), Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"])
+    home = Path.home()
+    roaming = Path(os.environ.get("APPDATA") or home / ("Library/Application Support" if sys.platform == "darwin" else ".config"))
+    local = Path(os.environ.get("LOCALAPPDATA") or home / ".local/share")
     code = roaming / "Code/User"
     return [
         ("Claude Desktop", roaming / "Claude/claude_desktop_config.json", "claude-desktop", {}),
@@ -53,6 +57,9 @@ def add_to_file(path: Path, client: str, extra: dict) -> str:
         shutil.copy2(path, path.with_name(f"{path.name}.before-{NAME}"))
     tmp = path.with_name(f"{path.name}.{NAME}.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if (path.read_text(encoding="utf-8-sig") if path.is_file() else "") != text:
+        return add_to_file(path, client, extra)  # the app has saved its settings in between
+    # ponytail: a save in the microseconds before the next line is lost; no replace of the standard library sees it
     os.replace(tmp, path)
     return ADDED
 
@@ -92,10 +99,14 @@ def install() -> int:
     if not results:
         print("  No AI app found on this PC.")
     print("\nAny other app: add this to its MCP settings.\n" + generate_client_config("cursor", server_name=NAME))
-    mx = discover_cubemx_installation().get("exe_path")
-    print(f"\nSTM32CubeMX: {mx or 'not found. Install version 6 from st.com, or set STM32MX_HOME to its folder'}")
-    if missing := [name for name, path in tools().items() if not path]:
-        print(f"For the compile check, put these on the PATH: {', '.join(missing)}")
+    try:
+        found = anyio.run(engine.call, "doctor")
+    except RuntimeError as exc:
+        print(f"\nNOT ready: {exc}")
+        return 1
+    print(f"\nstm32mx {found.get('version')}, STM32CubeMX: {found.get('cubemx')}")
+    for hint in found.get("next", []):
+        print(hint)
     print("\nRestart your AI app, then ask it for a project, for example:\n"
           "  Make a blinky with a UART console on the STM32F446RET6 in CubeMX. Compile it.")
     return 1 if any(result.startswith("NOT") for _, result in results) else 0

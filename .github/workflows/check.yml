@@ -17,3 +17,18 @@ jobs:
         run: |
           $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
           uv run --python 3.11 --extra dev pytest -q
+  linux-and-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with the script from this commit, as a new user would
+        run: |
+          mkdir -p ~/.cursor
+          STM32MX_SOURCE="https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip" sh install.sh
+          grep -q stm32cubemx_mcp.cli ~/.cursor/mcp.json
+      - name: Tests
+        run: PATH="$HOME/.local/bin:$PATH" uv run --python 3.11 --extra dev pytest -q

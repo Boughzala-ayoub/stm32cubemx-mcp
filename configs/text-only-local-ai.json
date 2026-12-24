@@ -8,9 +8,7 @@
         "--text-only"
       ],
       "env": {
-        "STM32MX_VISION_MODE": "off",
-        "STM32MX_JAB_ENABLED": "true",
-        "STM32MX_OCR_ENABLED": "true"
+        "STM32MX_VISION_MODE": "off"
       }
     }
   }

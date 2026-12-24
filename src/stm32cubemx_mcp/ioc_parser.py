@@ -88,8 +88,6 @@ _KEY_CLOCK_KEYS: tuple[str, ...] = (
     "USBFreq_Value",
 )
 
-_TITLE_DRIVE_IOC_RE = re.compile(r'([A-Za-z]:[\\/][^<>:"|?*\r\n]*?\.ioc)', re.IGNORECASE)
-_TITLE_UNC_IOC_RE = re.compile(r'(\\\\[^<>:"|?*\r\n]+?\.ioc)', re.IGNORECASE)
 
 
 def _has_trailing_continuation(line: str) -> bool:
@@ -827,40 +825,3 @@ def summarize_ioc(ioc_path: str | Path, section: str = "summary") -> dict[str, A
         "project": project_highlights,
     }
     return summary
-
-
-def extract_ioc_path_from_title(window_title: str) -> str:
-    """Extract an existing `.ioc` file path from an STM32CubeMX window title, or `""`."""
-    if not window_title or ".ioc" not in window_title.lower():
-        return ""
-
-    candidates: list[str] = []
-
-    for match in _TITLE_DRIVE_IOC_RE.finditer(window_title):
-        candidates.append(match.group(1).strip())
-    for match in _TITLE_UNC_IOC_RE.finditer(window_title):
-        candidates.append(match.group(1).strip())
-
-    # Fallback: check segments split by common title separators from right to left.
-    for sep in (" - ", " | ", ": "):
-        if sep in window_title:
-            for part in reversed(window_title.split(sep)):
-                cleaned = part.strip().strip("\"'()[]")
-                if cleaned.lower().endswith(".ioc"):
-                    candidates.append(cleaned)
-
-    seen: set[str] = set()
-    for raw_cand in candidates:
-        cand = raw_cand.strip().strip("\"'()[]")
-        if not cand or cand in seen:
-            continue
-        seen.add(cand)
-        try:
-            p = Path(cand)
-            if p.is_file():
-                return str(p.resolve())
-        except OSError:
-            continue
-
-    return ""
-

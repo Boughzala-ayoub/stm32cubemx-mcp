@@ -16,6 +16,10 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setattr(inst.shutil, "which", lambda *_: None)
+
+    async def doctor(*_):
+        return {"version": "0", "cubemx": "C:/mx", "next": []}
+    monkeypatch.setattr(inst.engine, "call", doctor)
     return tmp_path
 
 
@@ -32,6 +36,21 @@ def test_only_installed_apps_get_an_entry_and_their_own_settings_stay(home, caps
     assert (home / ".cursor/mcp.json.before-stm32cubemx").read_text(encoding="utf-8") == old
     assert json.loads(code.read_text(encoding="utf-8"))["servers"]["stm32cubemx"]["type"] == "stdio"
     assert not (home / ".gemini").exists() and "Gemini" not in capsys.readouterr().out
+
+
+def test_what_the_app_saves_in_between_is_kept(home, monkeypatch):
+    f = home / ".cursor/mcp.json"
+    f.parent.mkdir()
+    f.write_text('{"mcpServers": {"one": {}}}', encoding="utf-8")
+    copy = inst.shutil.copy2
+
+    def slow_copy(*args):
+        copy(*args)
+        if "two" not in f.read_text(encoding="utf-8"):
+            f.write_text('{"mcpServers": {"one": {}, "two": {}}}', encoding="utf-8")
+    monkeypatch.setattr(inst.shutil, "copy2", slow_copy)
+    assert inst.install() == 0
+    assert list(json.loads(f.read_text(encoding="utf-8"))["mcpServers"]) == ["one", "two", "stm32cubemx"]
 
 
 def test_a_second_run_changes_nothing(home, capsys):
@@ -75,4 +94,4 @@ def test_a_client_that_probes_and_then_falls_back_is_still_served():
             answer = json.loads(server.stdout.readline())
             answers[answer.get("id")] = answer
         server.stdin.close()
-    assert "error" in answers[1] and "result" in answers[2] and len(answers[3]["result"]["tools"]) == 11
+    assert "error" in answers[1] and "result" in answers[2] and len(answers[3]["result"]["tools"]) == 8

@@ -1,19 +1,25 @@
 # stm32cubemx-mcp
 
-Your AI sets up an STM32 project in the real STM32CubeMX window. You watch it click the pins, peripherals, DMA, interrupts and clock tree. Then it saves the `.ioc`, generates the code and compiles it.
+Your AI sets up an STM32 project in the real STM32CubeMX window. You watch it set the pins, peripherals, DMA, interrupts and clock tree, and your own mouse and keyboard stay free. Then it saves the `.ioc`, generates the code and compiles it.
 
 https://github.com/user-attachments/assets/bf13effe-c231-4a0a-a3c0-0187eb068e31
 
-One prompt, 4 minutes 58 seconds, compiled with 0 errors and 0 warnings. The project from the video is in [`examples/RaceLogger`](examples/RaceLogger/RaceLogger.ioc).
+One prompt, 4 minutes 58 seconds, compiled with 0 errors and 0 warnings. The video shows version 0.1, which still moved the real mouse. The project from the video is in [`examples/RaceLogger`](examples/RaceLogger/RaceLogger.ioc).
 
 **[Download the video](https://github.com/Boughzala-ayoub/stm32cubemx-mcp/releases/latest/download/stm32cubemx-mcp-demo.mp4)** (MP4, 7 MB)
 
 ## Install
 
-Open a terminal on Windows and run this. It is the same command for every AI app.
+It is the same command for every AI app. On Windows, in a terminal:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Boughzala-ayoub/stm32cubemx-mcp/main/install.ps1 | iex"
+```
+
+On Linux and macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Boughzala-ayoub/stm32cubemx-mcp/main/install.sh | sh
 ```
 
 It adds the server to each of these apps it finds on your PC: Claude Code, Claude Desktop, Codex, Cursor, VS Code, OpenCode, Gemini CLI, Antigravity, Copilot CLI, Windsurf, Cline, Roo Code, Kiro and LM Studio. At the end it prints a small JSON block. For any other MCP app, paste that block into its MCP settings.
@@ -24,7 +30,7 @@ Restart your AI app and ask for a project. This is the prompt from the video:
 
 ### What you need
 
-- Windows 10 or 11
+- Windows 10 or 11. Linux and macOS should work too, but nobody has tried them with a real CubeMX yet
 - [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) 6
 - For the compile step: `cmake`, `ninja` and `arm-none-eabi-gcc` on the PATH, and the CubeMX firmware package for your chip family
 
@@ -32,9 +38,9 @@ You do not need Python. The script installs [uv](https://docs.astral.sh/uv), whi
 
 ### What the script changes
 
-The server goes into its own folder. Each app gets one entry called `stm32cubemx`. Settings files are copied before they change, and an entry that already exists is left alone.
+The server goes into its own folder. It also downloads one program, [`stm32mx`](https://github.com/Boughzala-ayoub/stm32cubemx-cli), and checks it against a fixed checksum. Each app gets one entry called `stm32cubemx`. Settings files are copied before they change, and an entry that already exists is left alone.
 
-To update, run the same command again. To remove it, run `uv tool uninstall stm32cubemx-mcp` and delete the `stm32cubemx` entry from your app's MCP settings.
+To update, run the same command again. To remove it, run `uv tool uninstall stm32cubemx-mcp`, delete the `stm32cubemx` entry from your app's MCP settings, and delete the folder `%LOCALAPPDATA%\stm32cubemx_mcp` (`~/.local/share/stm32cubemx_mcp` on Linux and macOS).
 
 ## How it works
 
@@ -53,25 +59,35 @@ save C:/work/demo/demo.ioc
 build
 ```
 
-The server puts the lines in a good order, clicks each setting and reads it back from the screen. If a name is wrong, the AI gets the names CubeMX offers. If a step fails, the server tries it again, and it remembers what worked for the next project.
+The names are the ones you see in CubeMX, and the lines can be in any order. Then the server does this:
 
-After the save, the AI gets the real lines from the `.ioc` file to compare with the job. The `build` line compiles the code and lists every error and warning.
+1. It checks every pin against ST's own files. A pin or function that your chip does not have comes back before the first click, with the pins that have it.
+2. It sets each line in the CubeMX window and reads it back. What fails is tried again, and what helped is remembered for the next project.
+3. It saves, compares every line of the plan with the `.ioc` file and repeats what is missing.
+4. It calculates the real SPI, UART and PWM rates from the saved clock, so a wrong prescaler shows up.
+5. `build` compiles the code and lists every error and warning. It also names settings that compile but hardly ever work on a board, such as DMA without the interrupt it needs.
+
+If CubeMX freezes or crashes, the server frees it or starts it again and repeats the work.
+
+You can also ask your AI to check an `.ioc` file you already have. That opens and changes nothing.
+
+## You can keep working
+
+The clicks and keys go to the CubeMX window only. CubeMX can stay behind your other windows. A red frame and a small red pointer show where the AI is. If you click or type in CubeMX yourself, the AI waits until you have done nothing there for 2 seconds.
 
 ## It asks you first
 
-The server stops and asks before anything that depends on your hardware or your account: TrustZone, the power supply type, overwriting files, firmware downloads, licences. Until you answer, it blocks every click. Your answers are saved next to the project, so you are asked once.
-
-It uses your real mouse. If you move the mouse, it waits until you are done and then carries on.
+The server stops and asks before anything that depends on your hardware or your account: the power supply type, overwriting files, firmware downloads, licences, sign-ins. Until you answer, it clicks nothing more. Your answers are saved next to the project. A project that you had before gets a backup copy before the first change.
 
 ## Good to know
 
-- It was tested with CubeMX 6.18.0 on F4, G4, H7 and U5 chips. The compile step has only run on U5 so far.
+- It was tested on Windows 11 with CubeMX 6.18.0. Projects for U5 and F4 chips were compiled with 0 errors and 0 warnings. G4 and H7 projects were made but not compiled.
+- For a board such as a NUCLEO, the project starts from its chip, not from CubeMX's board list. Tell your AI which board you have, so it uses the right pins.
 - Full jobs have been run from Claude Code. OpenCode connects too. The other apps get the entry their documentation describes, but no full job has been run from them yet.
 - A clean compile does not prove the project works on your board. Check the pins, the crystal frequency and the power supply yourself.
-- On chips with GPDMA, such as U5, the AI sets each DMA channel by hand, which takes longer.
 - If your model cannot read images, add `--text-only` to the server's arguments.
 
-If you would rather have no window at all, [cubemx-tools](https://github.com/Boughzala-ayoub/cubemx-tools) does this kind of job headless.
+If your AI can run commands in a terminal, you do not need MCP: [stm32cubemx-cli](https://github.com/Boughzala-ayoub/stm32cubemx-cli) is the same program with a skill. If you would rather have no window at all, [cubemx-tools](https://github.com/Boughzala-ayoub/cubemx-tools) does this kind of job headless.
 
 ## More
 

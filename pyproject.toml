@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stm32cubemx-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server that lets an AI configure STM32 projects in the real STM32CubeMX window, then compile them"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,10 +12,7 @@ license = "MIT"
 keywords = ["mcp", "stm32", "stm32cubemx", "computer-use", "embedded", "automation", "ai"]
 dependencies = [
     "mcp>=2.3,<3",
-    "pillow>=10.0.0",
-    "mss>=9.0.0",
     "pydantic>=2.0.0",
-    "pyperclip>=1.8.2",
 ]
 
 [project.optional-dependencies]
@@ -40,4 +37,4 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-stm32cubemx_mcp = ["lessons.json", "rules.json", "java/*.java"]
+stm32cubemx_mcp = ["guide.md"]

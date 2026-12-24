@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import anyio
 import pytest
 
-from stm32cubemx_mcp.config import discover_cubemx_installation
+from stm32cubemx_mcp import engine
 from stm32cubemx_mcp.ioc_parser import (
     VALID_IOC_SECTIONS,
-    extract_ioc_path_from_title,
     parse_ioc_file,
     summarize_ioc,
 )
 
-_REAL_BOARDS_DIR = Path(discover_cubemx_installation()["install_dir"] or "missing") / "db/plugins/boardmanager/boards"
+_REAL_BOARDS_DIR = Path(anyio.run(engine.call, "doctor")["cubemx"]).parent / "db/plugins/boardmanager/boards"
 
 SYNTHETIC_IOC = r"""#MicroXplorer Configuration settings - do not modify
 ! Exclamation comment line
@@ -311,30 +311,6 @@ class TestSummarizeIocSections:
         assert summary["physical_pin_count"] == 45
         assert len(summary["configured_pins"]) == 40
         assert summary["configured_pins_truncated"] is True
-
-
-class TestExtractIocPathFromTitle:
-    """Tests for extracting existing .ioc paths from STM32CubeMX window titles."""
-
-    def test_valid_missing_spaces_and_unsaved_star(self, tmp_path: Path) -> None:
-        spaced_dir = tmp_path / "My STM32 Projects" / "Rev 2"
-        spaced_dir.mkdir(parents=True)
-        ioc_file = spaced_dir / "blink test.ioc"
-        ioc_file.write_text("Mcu.CPN=STM32F446RET6\n", encoding="utf-8")
-        expected = str(ioc_file.resolve())
-
-        # Standard title
-        assert extract_ioc_path_from_title(f"STM32CubeMX 6.14.0 - {ioc_file}") == expected
-        # Unsaved leading/trailing asterisks
-        assert extract_ioc_path_from_title(f"STM32CubeMX - *{ioc_file}") == expected
-        assert extract_ioc_path_from_title(f"STM32CubeMX - {ioc_file}*") == expected
-        assert extract_ioc_path_from_title(f"STM32CubeMX* - {ioc_file} *") == expected
-        # Missing file on disk -> ""
-        missing = spaced_dir / "nonexistent.ioc"
-        assert extract_ioc_path_from_title(f"STM32CubeMX - {missing}") == ""
-        # Empty or Home screen title -> ""
-        assert extract_ioc_path_from_title("") == ""
-        assert extract_ioc_path_from_title("STM32CubeMX") == ""
 
 
 @pytest.mark.skipif(
