@@ -13,6 +13,8 @@ keywords = ["mcp", "stm32", "stm32cubemx", "computer-use", "embedded", "automati
 dependencies = [
     "mcp>=2.3,<3",
     "pydantic>=2.0.0",
+    # comes with mcp; newer ones have no ready-made file for Intel Macs, and compiling it needs Rust
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 
 [project.optional-dependencies]
