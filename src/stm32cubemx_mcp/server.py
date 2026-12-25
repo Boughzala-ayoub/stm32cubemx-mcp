@@ -138,7 +138,7 @@ def create_server(images: bool = True) -> MCPServer:
     @server.tool(
         name="check",
         description=(
-            "Look into a saved .ioc without opening or changing anything: its real clock, SPI, UART and PWM rates, settings "
+            "Look into a saved .ioc without opening or changing anything: its real clock, SPI, UART, CAN and PWM rates, settings "
             "that compile but hardly ever work ('doubts'), and with a plan every line that differs. Needs no CubeMX window."
         ),
         annotations=READS,

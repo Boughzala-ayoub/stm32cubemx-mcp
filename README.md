@@ -64,7 +64,7 @@ The names are the ones you see in CubeMX, and the lines can be in any order. The
 1. It checks every pin against ST's own files. A pin or function that your chip does not have comes back before the first click, with the pins that have it.
 2. It sets each line in the CubeMX window and reads it back. What fails is tried again, and what helped is remembered for the next project.
 3. It saves, compares every line of the plan with the `.ioc` file and repeats what is missing.
-4. It calculates the real SPI, UART and PWM rates from the saved clock, so a wrong prescaler shows up.
+4. It calculates the real SPI, UART, CAN and PWM rates from the saved clock, so a wrong prescaler shows up.
 5. `build` compiles the code and lists every error and warning. It also names settings that compile but hardly ever work on a board, such as DMA without the interrupt it needs.
 
 If CubeMX freezes or crashes, the server frees it or starts it again and repeats the work.
