@@ -14,13 +14,13 @@ from typing import Any
 
 import anyio
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 # a new version goes in here together with its checksums, never "the latest"
 FILES = {
-    "win32": ("stm32mx-windows-x64.exe", "f72398f5b489aecd6fe1881edab48f8d13e2121bcdab6f04ce72c4ed75d27bc0"),
-    "linux x86_64": ("stm32mx-linux-x64", "1d5158be7ad49085d42aece6f851b7e91240608c87cac713d931e9f28e53cd9c"),
-    "darwin arm64": ("stm32mx-macos-arm64", "bc3e827486b749a560627b45c4bc7c39e1dfe8756fb759ca3d48bbfd27c559a8"),
-    "darwin x86_64": ("stm32mx-macos-x64", "0dbd61b27e63af7b4ecef07c67ac0e839a125b3411a2b5cd259302d93be170a2"),
+    "win32": ("stm32mx-windows-x64.exe", "5e10e3e0549992b75691327de5110576aff6f9270f3f12793cb8de66f5371d41"),
+    "linux x86_64": ("stm32mx-linux-x64", "85402ab91048c9c66a40cd04bd1742bd61664ea555d69b5e7c974d5e97bbdf1c"),
+    "darwin arm64": ("stm32mx-macos-arm64", "b9d16a7142d8d71a5f7a853430eb192baac81a7e20c7e1ed05308b02326404ec"),
+    "darwin x86_64": ("stm32mx-macos-x64", "b6fa88dbd369c445b9badfa77383dbcdfb7fc04633f8f92786b52fa490f0d6b6"),
 }
 # stm32mx speaks to an AI with a shell; ours has tools
 WORDS = [
