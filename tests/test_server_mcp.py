@@ -189,7 +189,7 @@ def test_every_hint_of_stm32mx_becomes_a_tool():
         assert "stm32mx" not in ours and "--words" not in ours, ours
 
 
-def test_verified_engine_hash_is_cached_until_file_changes(monkeypatch, tmp_path):
+def test_engine_hash_is_verified_on_every_call(monkeypatch, tmp_path):
     monkeypatch.delenv("STM32MX_ENGINE", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     here = sys.platform if sys.platform == "win32" else f"{sys.platform} {engine.platform.machine()}"
@@ -210,26 +210,32 @@ def test_verified_engine_hash_is_cached_until_file_changes(monkeypatch, tmp_path
     monkeypatch.setattr(engine.hashlib, "sha256", counting_sha)
     assert engine.program() == str(exe)
     assert engine.program() == str(exe)
-    assert len(hashes) == 1
-    # Modifying the file invalidates the cache and triggers re-verification
+    assert len(hashes) == 2
+    # Tampering with the file is immediately rejected
     exe.write_bytes(payload + b"!")
     monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *_, **__: (_ for _ in ()).throw(OSError("offline")))
     with pytest.raises(RuntimeError, match="could not be downloaded"):
         engine.program()
-    assert len(hashes) == 2
+    assert len(hashes) == 3
 
 
-def test_stm32mx_home_is_not_overridden_by_stm32mx_exe(monkeypatch, tmp_path):
+def test_stm32mx_exe_sets_stm32mx_home_like_0_2_3(monkeypatch, tmp_path):
     from stm32cubemx_mcp import cli
 
     home_dir = str(tmp_path / "preferred_mx")
-    exe_path = str(tmp_path / "other_mx" / "STM32CubeMX.exe")
+    exe_dir = tmp_path / "other_mx"
+    exe_path = str(exe_dir / "STM32CubeMX.exe")
     monkeypatch.setenv("STM32MX_HOME", home_dir)
     monkeypatch.setenv("STM32MX_EXE", exe_path)
     monkeypatch.setattr(cli.anyio, "run", lambda *_, **__: None)
     args = SimpleNamespace(cubemx_dir=None, log_level="ERROR", text_only=True, vision_mode="off", transport="stdio", host="127.0.0.1", port=8765, path="/mcp")
     assert cli._run_server(args) == 0
-    assert os.environ["STM32MX_HOME"] == home_dir
+    assert os.environ["STM32MX_HOME"] == str(exe_dir)
+    # Explicit --cubemx-dir still overrides STM32MX_EXE
+    cli_dir = tmp_path / "cli_mx"
+    args_dir = SimpleNamespace(cubemx_dir=cli_dir, log_level="ERROR", text_only=True, vision_mode="off", transport="stdio", host="127.0.0.1", port=8765, path="/mcp")
+    assert cli._run_server(args_dir) == 0
+    assert os.environ["STM32MX_HOME"] == str(cli_dir)
 
 
 # ---- the command ----

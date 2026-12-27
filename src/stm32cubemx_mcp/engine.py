@@ -35,12 +35,8 @@ WORDS = [
     (r"stm32mx look", "observe()"),
 ]
 
-_VERIFIED: tuple[str, int, int, str] | None = None
-
-
 def program() -> str:
     """The path of stm32mx. The first call downloads it."""
-    global _VERIFIED
     if own := os.environ.get("STM32MX_ENGINE"):
         return own
     here = sys.platform if sys.platform == "win32" else f"{sys.platform} {platform.machine()}"
@@ -49,14 +45,8 @@ def program() -> str:
     name, want = FILES[here]
     folder = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "stm32cubemx_mcp" / "bin"
     path = folder / f"{VERSION}-{name}"
-    if path.is_file():
-        st = path.stat()
-        sig = (str(path), st.st_mtime_ns, st.st_size, want)
-        if _VERIFIED == sig:
-            return str(path)
-        if hashlib.sha256(path.read_bytes()).hexdigest() == want:
-            _VERIFIED = sig
-            return str(path)
+    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == want:
+        return str(path)
     url = f"https://github.com/Boughzala-ayoub/stm32cubemx-cli/releases/download/v{VERSION}/{name}"
     try:
         with urllib.request.urlopen(url, timeout=60) as answer:
@@ -70,8 +60,6 @@ def program() -> str:
     tmp.write_bytes(data)
     tmp.chmod(0o755)
     os.replace(tmp, path)
-    st = path.stat()
-    _VERIFIED = (str(path), st.st_mtime_ns, st.st_size, want)
     return str(path)
 
 
