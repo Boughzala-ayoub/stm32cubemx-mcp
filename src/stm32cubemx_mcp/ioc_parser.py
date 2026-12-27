@@ -51,9 +51,9 @@ _NON_PIN_PREFIXES: frozenset[str] = frozenset(
 
 _DMA_REQUEST_INDEX_RE = re.compile(r"^Dma\.Request(\d+)$")
 _DMA_REQUEST_PARAM_RE = re.compile(r"^Dma\.([^.]+)\.(\d+)\.(.+)$")
-_GPDMA_CHANNEL_RE = re.compile(r"^(.+?)_((?:GP|LP)DMACH\d+)(?:-(.+))?$")
+_GPDMA_CHANNEL_RE = re.compile(r"^(.+?)_((?:GP|LP|HP)DMACH\d+)(?:-(.+))?$")
 _MDMA_CHANNEL_RE = re.compile(r"^(MDMA_Channel\d+)\.(.+)$")
-_DMA_CONTROLLER_PREFIX_RE = re.compile(r"^(?:GPDMA|LPDMA|BDMA|MDMA)\d*$", re.IGNORECASE)
+_DMA_CONTROLLER_PREFIX_RE = re.compile(r"^(?:GPDMA|LPDMA|HPDMA|BDMA|MDMA)\d*$", re.IGNORECASE)
 
 _NVIC_CONTROLLER_RE = re.compile(r"^NVIC\d*$")
 
@@ -513,8 +513,8 @@ def _extract_nvic(props: dict[str, str]) -> dict[str, Any]:
                 settings[f"{controller}.{subkey}"] = val
             continue
 
-        # IRQ entries are colon-delimited tuples: enabled:preempt:sub:...
-        if ":" in val:
+        # IRQ entries are colon-delimited tuples (enabled:preempt:sub:...) or plain true/false *_IRQn lines
+        if ":" in val or (subkey.endswith("_IRQn") and val.strip().lower() in {"true", "false"}):
             parts = val.split(":")
             enabled = parts[0].strip().lower() == "true"
             preempt = _parse_int_or_str(parts[1]) if len(parts) > 1 else ""

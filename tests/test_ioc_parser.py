@@ -312,6 +312,37 @@ class TestSummarizeIocSections:
         assert len(summary["configured_pins"]) == 40
         assert summary["configured_pins_truncated"] is True
 
+    def test_hpdma_channels_and_colonless_irqs_are_parsed(self, tmp_path: Path) -> None:
+        ioc = tmp_path / "hpdma.ioc"
+        ioc.write_text(
+            "\n".join(
+                [
+                    "Mcu.CPN=STM32H7S7L8H6",
+                    "Mcu.IP0=HPDMA1",
+                    "HPDMA1.REQUEST_HPDMACH0=HPDMA1_REQUEST_USART1_TX",
+                    "HPDMA1.DIRECTION_HPDMACH0=DMA_MEMORY_TO_PERIPH",
+                    "NVIC.USART1_IRQn=true",
+                    "NVIC.TIM2_IRQn=false",
+                    "NVIC.TimeBase=TIM6_DAC_IRQn",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        dma = summarize_ioc(ioc, section="dma")["dma"]
+        assert "HPDMA1" in dma["controllers"]
+        assert "HPDMACH0" in dma["controllers"]["HPDMA1"]["channels"]
+        assert dma["controllers"]["HPDMA1"]["channels"]["HPDMACH0"]["REQUEST"] == "HPDMA1_REQUEST_USART1_TX"
+        assert dma["request_count"] == 1
+
+        nvic = summarize_ioc(ioc, section="nvic")["nvic"]
+        by_irq = {item["irq"]: item for item in nvic["irqs"]}
+        assert by_irq["USART1_IRQn"]["enabled"] is True
+        assert by_irq["TIM2_IRQn"]["enabled"] is False
+        assert nvic["enabled_count"] == 1
+        assert nvic["settings"]["TimeBase"] == "TIM6_DAC_IRQn"
+        assert "USART1_IRQn" not in nvic["settings"]
+
 
 @pytest.mark.skipif(
     not _REAL_BOARDS_DIR.is_dir() or not any(_REAL_BOARDS_DIR.glob("*.ioc")),
