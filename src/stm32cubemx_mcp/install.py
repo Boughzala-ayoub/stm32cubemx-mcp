@@ -44,24 +44,31 @@ def by_file() -> list[tuple[str, Path, str, dict]]:
 
 def add_to_file(path: Path, client: str, extra: dict) -> str:
     [(key, new)] = json.loads(generate_client_config(client, server_name=NAME)).items()
-    try:
-        text = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
-        data = json.loads(text) if text.strip() else {}
-        servers = data.setdefault(key, {})
-        if NAME in servers:
-            return THERE
-        servers[NAME] = {**extra, **new[NAME]}
-    except (ValueError, AttributeError, TypeError):  # comments in the file, or not the shape we know
-        return f"NOT added, {path} is not plain JSON. Paste the entry below yourself"
-    if text:
-        shutil.copy2(path, path.with_name(f"{path.name}.before-{NAME}"))
-    tmp = path.with_name(f"{path.name}.{NAME}.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if (path.read_text(encoding="utf-8-sig") if path.is_file() else "") != text:
-        return add_to_file(path, client, extra)  # the app has saved its settings in between
-    # ponytail: a save in the microseconds before the next line is lost; no replace of the standard library sees it
-    os.replace(tmp, path)
-    return ADDED
+    for _ in range(3):
+        try:
+            text = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
+            data = json.loads(text) if text.strip() else {}
+            servers = data.setdefault(key, {})
+            if NAME in servers:
+                return THERE
+            servers[NAME] = {**extra, **new[NAME]}
+        except (ValueError, AttributeError, TypeError):  # comments in the file, or not the shape we know
+            return f"NOT added, {path} is not plain JSON. Paste the entry below yourself"
+        if text:
+            shutil.copy2(path, path.with_name(f"{path.name}.before-{NAME}"))
+        tmp = path.with_name(f"{path.name}.{NAME}.{os.getpid()}.tmp")
+        try:
+            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            if (path.read_text(encoding="utf-8-sig") if path.is_file() else "") != text:
+                tmp.unlink(missing_ok=True)
+                continue  # the app has saved its settings in between
+            # ponytail: a save in the microseconds before the next line is lost; no replace of the standard library sees it
+            os.replace(tmp, path)
+            return ADDED
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+    return f"NOT added, {path} kept changing while saving. Try again."
 
 
 def by_command() -> list[tuple[str, str, list[str], list[Path], str]]:

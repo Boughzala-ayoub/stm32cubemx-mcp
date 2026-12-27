@@ -534,8 +534,10 @@ async def _serve_stdio(server: Any) -> None:
 def _run_server(args: argparse.Namespace) -> int:
     """Instantiate and run the STM32CubeMX MCP server."""
     _configure_stderr_logging(getattr(args, "log_level", "INFO"))
-    if folder := getattr(args, "cubemx_dir", None) or (os.environ.get("STM32MX_EXE") and Path(os.environ["STM32MX_EXE"]).parent):
+    if folder := getattr(args, "cubemx_dir", None):
         os.environ["STM32MX_HOME"] = str(folder)  # stm32mx reads it
+    elif not os.environ.get("STM32MX_HOME") and (exe := os.environ.get("STM32MX_EXE")):
+        os.environ["STM32MX_HOME"] = str(Path(exe).parent)
     from .server import create_server
 
     server = create_server(images=not (args.text_only or args.vision_mode == "off"))

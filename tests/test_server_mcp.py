@@ -183,10 +183,53 @@ def test_a_damaged_download_is_never_used(monkeypatch, tmp_path):
 
 
 def test_every_hint_of_stm32mx_becomes_a_tool():
-    for theirs in ["stm32mx run continue", "stm32mx run build", "stm32mx run starts it.", "stm32mx look", "stm32mx status", "(stm32mx open)", 'then add --words "<what they wrote>".',
+    for theirs in ["stm32mx run continue", "stm32mx run build", "stm32mx run starts it.", "stm32mx look", "stm32mx status", "(stm32mx open)", "stm32mx check a.ioc", 'then add --words "<what they wrote>".',
                    'Run stm32mx look "Mode" and click its number.', QUESTION["next"]]:
         ours = engine.in_our_words({"next": [theirs]})["next"][0]
         assert "stm32mx" not in ours and "--words" not in ours, ours
+
+
+def test_verified_engine_hash_is_cached_until_file_changes(monkeypatch, tmp_path):
+    monkeypatch.delenv("STM32MX_ENGINE", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    here = sys.platform if sys.platform == "win32" else f"{sys.platform} {engine.platform.machine()}"
+    name, _ = engine.FILES[here]
+    payload = b"fake-stm32mx-binary"
+    want = engine.hashlib.sha256(payload).hexdigest()
+    monkeypatch.setitem(engine.FILES, here, (name, want))
+    exe = tmp_path / "stm32cubemx_mcp" / "bin" / f"{engine.VERSION}-{name}"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(payload)
+    hashes = []
+    real_sha = engine.hashlib.sha256
+
+    def counting_sha(data):
+        hashes.append(len(data))
+        return real_sha(data)
+
+    monkeypatch.setattr(engine.hashlib, "sha256", counting_sha)
+    assert engine.program() == str(exe)
+    assert engine.program() == str(exe)
+    assert len(hashes) == 1
+    # Modifying the file invalidates the cache and triggers re-verification
+    exe.write_bytes(payload + b"!")
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *_, **__: (_ for _ in ()).throw(OSError("offline")))
+    with pytest.raises(RuntimeError, match="could not be downloaded"):
+        engine.program()
+    assert len(hashes) == 2
+
+
+def test_stm32mx_home_is_not_overridden_by_stm32mx_exe(monkeypatch, tmp_path):
+    from stm32cubemx_mcp import cli
+
+    home_dir = str(tmp_path / "preferred_mx")
+    exe_path = str(tmp_path / "other_mx" / "STM32CubeMX.exe")
+    monkeypatch.setenv("STM32MX_HOME", home_dir)
+    monkeypatch.setenv("STM32MX_EXE", exe_path)
+    monkeypatch.setattr(cli.anyio, "run", lambda *_, **__: None)
+    args = SimpleNamespace(cubemx_dir=None, log_level="ERROR", text_only=True, vision_mode="off", transport="stdio", host="127.0.0.1", port=8765, path="/mcp")
+    assert cli._run_server(args) == 0
+    assert os.environ["STM32MX_HOME"] == home_dir
 
 
 # ---- the command ----

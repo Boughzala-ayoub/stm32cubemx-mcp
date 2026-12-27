@@ -53,6 +53,23 @@ def test_what_the_app_saves_in_between_is_kept(home, monkeypatch):
     assert list(json.loads(f.read_text(encoding="utf-8"))["mcpServers"]) == ["one", "two", "stm32cubemx"]
 
 
+def test_a_file_that_keeps_changing_stops_without_recursing_or_leaking_tmp(home, monkeypatch):
+    f = home / ".cursor/mcp.json"
+    f.parent.mkdir()
+    f.write_text('{"mcpServers": {}}', encoding="utf-8")
+    n = [0]
+
+    def keep_changing(*_args):
+        n[0] += 1
+        f.write_text(json.dumps({"mcpServers": {}, "rev": n[0]}), encoding="utf-8")
+
+    monkeypatch.setattr(inst.shutil, "copy2", keep_changing)
+    res = inst.add_to_file(f, "cursor", {})
+    assert res.startswith("NOT added")
+    assert n[0] <= 4
+    assert not list(f.parent.glob("*.tmp"))
+
+
 def test_a_second_run_changes_nothing(home, capsys):
     f = home / ".cursor/mcp.json"
     f.parent.mkdir()
